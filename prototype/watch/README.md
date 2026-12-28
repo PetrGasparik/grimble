@@ -17,7 +17,8 @@ Watching:
 - Hold right mouse button and move: look around (orbit while following)
 - Mouse wheel: move closer / farther
 - Left click a villager: follow them, with the camera turning as they turn.
-  `V` switches to seeing through their eyes. Click empty ground, press `Esc` or fly away to stop
+  `V` switches to seeing through their eyes. While following, `W` / `S` move closer or farther, `A` / `D` circle and
+  `Space` / `Ctrl` raise or lower. Click empty ground or press `Esc` to stop
 - `F` or double click: possess the followed villager (or the one under the mouse)
 
 Possessing:

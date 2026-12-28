@@ -399,11 +399,14 @@ func _update_camera(delta: float) -> void:
 			want = Transform3D(Basis.IDENTITY, eye).looking_at(eye + forward)
 	else:
 		var move := Vector3(_key(KEY_D) - _key(KEY_A), _key(KEY_SPACE) - _key(KEY_CTRL), _key(KEY_S) - _key(KEY_W))
-		if move != Vector3.ZERO:
-			if followed: # flying away stops following
-				cam_pos = camera.global_position
-				followed = null
-			var speed := FLY_SPEED * (2.5 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
+		var speed := FLY_SPEED * (2.5 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
+		if followed:
+			# Movement keys never drop the follow: A/D circle, W/S closer or
+			# farther, Space/Ctrl higher or lower.
+			follow_offset += move.x * 2.0 * delta
+			follow_dist = clampf(follow_dist + move.z * speed * delta, 3.0, 25.0)
+			cam_pitch = clampf(cam_pitch - move.y * 1.0 * delta, -1.45, 0.1)
+		elif move != Vector3.ZERO:
 			var flat := Basis(Vector3.UP, cam_yaw) * Vector3(move.x, 0, move.z)
 			cam_pos += (flat + Vector3(0, move.y, 0)) * speed * delta
 			cam_pos.y = maxf(cam_pos.y, 1.0)
@@ -439,7 +442,7 @@ func _process(delta: float) -> void:
 	else:
 		lines.append("WATCHING | " + ("following %s | %s view" % [followed.title, "first-person" if follow_first_person else "third-person"] if followed else "free camera"))
 		lines.append("WASD fly   Space/Ctrl up/down   Shift faster   right drag look   wheel zoom   V view")
-		lines.append("Click villager: follow   click ground/Esc: stop   F or double click: possess")
+		lines.append("Click villager: follow   click ground/Esc: stop (while following: WASD circle/zoom, Space/Ctrl height)   F or double click: possess")
 	lines.append("")
 	lines.append("[1] on release: %s" % ("camera returns to where it was" if return_to_old_spot else "camera follows the villager"))
 	lines.append("[2] direct switching: %s" % ("ON" if direct_switching else "OFF"))
