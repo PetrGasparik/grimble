@@ -48,7 +48,8 @@ var follow_offset := 0.0 # right drag while following, relative to their facing
 var blend := 1.0 # 0..1, smooths camera jumps between modes
 var blend_from := Transform3D.IDENTITY
 
-var third_person := true
+var third_person := true # view while possessing
+var follow_first_person := false # view while following
 var return_to_old_spot := false
 var direct_switching := false
 var saved_view := []
@@ -212,7 +213,9 @@ func release() -> void:
 		cam_yaw = v.rotation.y
 		cam_pitch = -0.6
 		cam_pos = v.global_position + v.global_transform.basis.z * 7.0 + Vector3(0, 5, 0)
-		followed = null # follow only a villager the player picks (#10)
+		followed = null
+		follow_first_person = false
+		follow(v)
 
 
 func follow(v: Villager) -> void:
@@ -236,7 +239,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					possess(followed if followed else _villager_at(get_viewport().get_mouse_position()))
 			KEY_V:
-				third_person = not third_person
+				if possessed:
+					third_person = not third_person
+				else:
+					follow_first_person = not follow_first_person
 				_start_blend()
 			KEY_1:
 				return_to_old_spot = not return_to_old_spot
@@ -408,7 +414,7 @@ func _update_camera(delta: float) -> void:
 			cam_pos = followed.global_position + b.z * follow_dist
 			cam_pos.y = maxf(cam_pos.y, 1.0)
 		want = Transform3D(b, cam_pos)
-		if followed and not third_person:
+		if followed and follow_first_person:
 			var yaw := followed.rotation.y + follow_offset
 			want = Transform3D(Basis(Vector3.UP, yaw), followed.global_position + Vector3(0, 0.7, 0))
 	blend = minf(blend + delta / 0.35, 1.0)
@@ -418,7 +424,7 @@ func _update_camera(delta: float) -> void:
 func _process(delta: float) -> void:
 	_update_camera(delta)
 	for v in villagers:
-		var inside := (v == possessed or v == followed) and not third_person
+		var inside := (v == possessed and not third_person) or (v == followed and follow_first_person)
 		v.mesh.visible = not inside
 		v.label.visible = v != possessed and not inside
 		v.label.modulate = Color.YELLOW if v == highlighted or v == followed else Color.WHITE
@@ -431,10 +437,10 @@ func _process(delta: float) -> void:
 		if highlighted:
 			lines.append("Left click: switch to %s" % highlighted.title)
 	else:
-		lines.append("WATCHING | " + ("following %s | %s view" % [followed.title, "third-person" if third_person else "first-person"] if followed else "free camera"))
+		lines.append("WATCHING | " + ("following %s | %s view" % [followed.title, "first-person" if follow_first_person else "third-person"] if followed else "free camera"))
 		lines.append("WASD fly   Space/Ctrl up/down   Shift faster   right drag look   wheel zoom   V view")
 		lines.append("Click villager: follow   click ground/Esc: stop   F or double click: possess")
 	lines.append("")
-	lines.append("[1] on release: %s" % ("camera returns to where it was" if return_to_old_spot else "camera stays by the villager"))
+	lines.append("[1] on release: %s" % ("camera returns to where it was" if return_to_old_spot else "camera follows the villager"))
 	lines.append("[2] direct switching: %s" % ("ON" if direct_switching else "OFF"))
 	hud.text = "\n".join(lines)

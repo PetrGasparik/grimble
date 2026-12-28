@@ -28,7 +28,7 @@ Possessing:
 - Left click: switch straight to the highlighted villager (only with `2` on)
 - `Esc`: free the mouse (click to take it back)
 
-Choices to compare (defaults are the verdict on #12: stays by the villager, switching off):
+Choices to compare (defaults are the verdict on #12: follows the villager, switching off):
 
-- `1`: where the camera goes on release (back to where it was / stays by the villager)
+- `1`: where the camera goes on release (back to where it was / follows the villager)
 - `2`: direct switching on / off
