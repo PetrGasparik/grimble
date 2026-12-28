@@ -1,0 +1,9 @@
+# Installed skills: restored from skills-lock.json
+.agents/
+.claude/skills/
+
+# Personal Claude Code settings
+.claude/settings.local.json
+
+# Godot editor cache
+.godot/
