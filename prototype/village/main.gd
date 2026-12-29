@@ -24,7 +24,9 @@ const WOMEN := ["Ada", "Cilla", "Ester", "Greta", "Ilse", "Kora", "Mina", "Orla"
 
 
 class Villager extends CharacterBody3D:
-	var woman := false
+	var woman := false # or a girl
+	var child := false
+	var tall := 1.0 # height as a share of a grown-up; feet are always 0.9 below the origin
 	var title := "" # only a few are named, so they can be recognised later
 	var color := Color.WHITE
 	var model: Node3D
@@ -44,10 +46,17 @@ class Villager extends CharacterBody3D:
 	var slot := 0
 	var blend := 0.0
 	var goal := ""
+
+	func at_height(share: float) -> Vector3: # 0 at the feet, 1 at the top of the head
+		return Vector3(0, 1.8 * tall * share - 0.9, 0)
+
+	func pace() -> float: # shorter legs, slower walk
+		return sqrt(tall)
+
 	var walked := 0.0
 
 
-var bodies := {false: Body.new(), true: Body.new(true)} # by "is a woman"
+var bodies := [Body.new(), Body.new(true), Body.new(false, true), Body.new(true, true)] # man, woman, boy, girl
 var villagers: Array[Villager] = []
 var layout: Layout
 var world: Node3D
@@ -181,6 +190,10 @@ func _random_goal() -> Dictionary:
 	return {"name": "a stroll", "pos": c + Vector2(rng.randf_range(-15, 45), rng.randf_range(-40, 40))}
 
 
+func _body_of(v: Villager) -> Body:
+	return bodies[int(v.woman) + (2 if v.child else 0)]
+
+
 func _build_villager(i: int) -> void:
 	var v := Villager.new()
 	v.slot = i % FAR_EVERY
@@ -190,15 +203,21 @@ func _build_villager(i: int) -> void:
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
-	cap.height = 1.8
+	v.child = i % 4 >= 2 # two grown-ups, two children, and so on: half are children
+	if v.child:
+		v.tall = 0.55 + 0.27 * fmod(i * 0.382, 1.0)
+	cap.height = 1.8 * v.tall
+	cap.radius = 0.35 * v.pace()
 	shape.shape = cap
+	shape.position = v.at_height(0.5)
 	v.add_child(shape)
 	v.woman = NAMES[i] in WOMEN if i < NAMES.size() else i % 2 == 0
-	var parts: Dictionary = bodies[v.woman].build(v)
+	var parts: Dictionary = _body_of(v).build(v)
 	v.mesh = parts.mesh
 	v.tree = parts.tree
 	v.skeleton = parts.mesh.get_parent()
 	v.model = v.skeleton.get_parent()
+	v.model.scale = Vector3.ONE * v.tall
 	v.notifier = VisibleOnScreenNotifier3D.new()
 	v.notifier.aabb = AABB(Vector3(-0.8, -0.9, -0.8), Vector3(1.6, 2.0, 1.6))
 	v.add_child(v.notifier)
@@ -211,7 +230,7 @@ func _build_villager(i: int) -> void:
 		v.label = Label3D.new()
 		v.label.text = v.title
 		v.label.modulate = v.color
-		v.label.position = Vector3(0, 1.35, 0)
+		v.label.position = v.at_height(1.0) + Vector3(0, 0.45, 0)
 		v.label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		v.label.font_size = 64
 		v.label.outline_size = 16
@@ -291,7 +310,7 @@ func _drive_possessed(v: Villager, delta: float) -> void:
 	var m := Vector2(_key(KEY_D) - _key(KEY_A), _key(KEY_W) - _key(KEY_S)).limit_length(1.0)
 	var b := v.global_transform.basis
 	var running := m.y > 0.0 and Input.is_physical_key_pressed(KEY_SHIFT)
-	v.velocity = (b.x * m.x - b.z * m.y) * (RUN_SPEED if running else WALK_SPEED)
+	v.velocity = (b.x * m.x - b.z * m.y) * (RUN_SPEED if running else WALK_SPEED) * v.pace()
 	if running:
 		v.tree.advance(delta * 0.8) # legs keep up
 	v.move_and_slide()
@@ -317,7 +336,7 @@ func _wander(v: Villager, delta: float) -> void:
 			var turn := angle_difference(v.rotation.y, atan2(-to.x, -to.z))
 			v.rotation.y += clampf(turn, -TURN_LIMIT * delta, TURN_LIMIT * delta)
 			move = 1.0 if absf(turn) < 0.5 else 0.0
-	var velocity := -v.transform.basis.z * move * WANDER_SPEED
+	var velocity := -v.transform.basis.z * move * WANDER_SPEED * v.pace()
 	# Two villagers can block each other, jittering or turning on the spot. If
 	# one has not got anywhere for 2 s, let them walk through for a moment.
 	# Stopgap: fine for now, delete once villagers have minds (Arc 2) and this
@@ -485,11 +504,11 @@ func _villager_at(screen: Vector2) -> Villager:
 		if camera.is_position_behind(pos) or eye.distance_to(pos) < 1.0:
 			continue
 		var feet := camera.unproject_position(pos - Vector3(0, 0.9, 0))
-		var head := camera.unproject_position(pos + Vector3(0, 1.6 if labels else 0.9, 0))
+		var head := camera.unproject_position(pos + v.at_height(1.0) + Vector3(0, 0.7 if labels else 0.0, 0))
 		var miss := screen.distance_to(Geometry2D.get_closest_point_to_segment(screen, feet, head))
 		if miss > maxf(22.0, feet.distance_to(head) * 0.25) or (best and miss >= best_miss):
 			continue
-		var wall := PhysicsRayQueryParameters3D.create(eye, pos + Vector3(0, 0.7, 0), 1)
+		var wall := PhysicsRayQueryParameters3D.create(eye, pos + v.at_height(0.89), 1)
 		if get_world_3d().direct_space_state.intersect_ray(wall).is_empty():
 			best = v
 			best_miss = miss
@@ -526,15 +545,15 @@ func _update_camera(delta: float) -> void:
 		var pos := possessed.global_position
 		var forward := -possessed.global_transform.basis.z
 		if third_person:
-			var eye := pos - forward * 4.0 + Vector3(0, 2.4, 0)
+			var eye := pos - forward * 4.0 + possessed.at_height(1.0) + Vector3(0, 1.5, 0)
 			# Keep the camera out of houses (layer 1).
-			var head := pos + Vector3(0, 0.8, 0)
+			var head := pos + possessed.at_height(0.94)
 			var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(head, eye, 1))
 			if hit:
 				eye = hit.position.move_toward(head, 0.3)
-			want = Transform3D(Basis.IDENTITY, eye).looking_at(pos + forward * 3.0 + Vector3(0, 0.8, 0))
+			want = Transform3D(Basis.IDENTITY, eye).looking_at(pos + forward * 3.0 + possessed.at_height(0.94))
 		else:
-			var eye := pos + Vector3(0, 0.7, 0)
+			var eye := pos + possessed.at_height(0.89)
 			want = Transform3D(Basis.IDENTITY, eye).looking_at(eye + forward)
 	else:
 		var move := Vector3(_key(KEY_D) - _key(KEY_A), _key(KEY_SPACE) - _key(KEY_CTRL), _key(KEY_S) - _key(KEY_W))
@@ -561,7 +580,7 @@ func _update_camera(delta: float) -> void:
 		want = Transform3D(b, cam_pos)
 		if followed and follow_first_person:
 			var yaw := followed.rotation.y + follow_offset
-			want = Transform3D(Basis(Vector3.UP, yaw), followed.global_position + Vector3(0, 0.7, 0))
+			want = Transform3D(Basis(Vector3.UP, yaw), followed.global_position + followed.at_height(0.89))
 	blend = minf(blend + delta / 0.35, 1.0)
 	camera.global_transform = want if blend >= 1.0 else blend_from.interpolate_with(want, smoothstep(0.0, 1.0, blend))
 
@@ -685,15 +704,15 @@ func _run_ui() -> void:
 	var others := 0
 	var lost := 0
 	for v in villagers:
-		for y in [-0.9, 0.0, 0.8, 1.35]: # feet, waist, head, name
+		for y: float in [0.0, 0.5, 0.94, 1.0]: # feet, waist, head, name
 			for off in [Vector2.ZERO, Vector2(12, 0)]:
 				tried += 1
-				var got := _villager_at(camera.unproject_position(v.global_position + Vector3(0, y, 0)) + off)
+				var got := _villager_at(camera.unproject_position(v.global_position + v.at_height(y) + Vector3(0, 0.45 if y == 1.0 else 0.0, 0)) + off)
 				if got == v:
 					hits += 1
 				elif got: # someone else is drawn nearer the pointer
 					others += 1
-				elif not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(camera.global_position, v.global_position + Vector3(0, 0.7, 0), 1)).is_empty():
+				elif not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(camera.global_position, v.global_position + v.at_height(0.89), 1)).is_empty():
 					hidden += 1
 				else:
 					lost += 1
@@ -731,6 +750,7 @@ func _run_ui() -> void:
 	_press(KEY_W, false)
 	_press(KEY_SHIFT, false)
 	release()
+	print("UI: children %d of %d" % [villagers.filter(func(v: Villager) -> bool: return v.child).size(), villagers.size()])
 	print("UI: walk and run speed %s m/s" % [speeds])
 	# A picture of the ring, seen from close by.
 	var v := villagers[0]
@@ -773,7 +793,8 @@ func _run_thumbs() -> void:
 		view.add_child(sun)
 		var holder := Node3D.new()
 		view.add_child(holder)
-		var mesh: MeshInstance3D = bodies[v.woman].build(holder).mesh
+		var mesh: MeshInstance3D = _body_of(v).build(holder).mesh
+		mesh.get_parent().get_parent().scale = Vector3.ONE * v.tall
 		mesh.set_surface_override_material(1, v.mesh.get_surface_override_material(1))
 		var cam := Camera3D.new()
 		view.add_child(cam)

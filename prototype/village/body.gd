@@ -8,11 +8,13 @@ var mesh: ArrayMesh
 var skin: Skin
 var library := AnimationLibrary.new()
 var tree_root: AnimationNodeBlendTree
-var woman := false
+var woman := false # or a girl: narrower build and a skirt
+var child := false # bigger head, plain chest; whoever builds it scales it down
 
 
-func _init(is_woman := false) -> void:
+func _init(is_woman := false, is_child := false) -> void:
 	woman = is_woman
+	child = is_child
 	_define_bones()
 	_build_mesh()
 	library.add_animation("idle", _animation(2.0, 0.04))
@@ -38,7 +40,7 @@ func _define_bones() -> void:
 	var spine := _bone("spine", hips, Vector3(0, 0.15, 0), Vector3(0, 0.2, 0), 0.15, 1)
 	var chest := _bone("chest", spine, Vector3(0, 0.2, 0), Vector3(0, 0.25, 0), 0.155 if woman else 0.18, 1)
 	var neck := _bone("neck", chest, Vector3(0, 0.25, 0), Vector3(0, 0.08, 0), 0.05, 0)
-	_bone("head", neck, Vector3(0, 0.08, 0), Vector3(0, 0.22, 0), 0.11, 0)
+	_bone("head", neck, Vector3(0, 0.08, 0), Vector3(0, 0.27 if child else 0.22, 0), 0.145 if child else 0.11, 0)
 	for s in [-1.0, 1.0]:
 		var side := "l" if s < 0 else "r"
 		var reach := 0.1 if woman else 0.12
@@ -96,7 +98,7 @@ func _build_mesh() -> void:
 				st.set_weights(PackedFloat32Array([w, 1.0 - w, 0.0, 0.0]))
 				st.set_normal(rot * normals[idx])
 				st.add_vertex(start + seg * 0.5 + rot * verts[idx])
-		if woman and surface == 1:
+		if woman and not child and surface == 1:
 			_add_chest(st)
 		if surface == 3:
 			_add_skirt(st)

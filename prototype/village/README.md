@@ -36,6 +36,9 @@ The rules from #15, in `layout.gd`. Differences from those rules:
   walk along the top of the dam.
 - The water is always on the west side.
 
+Half the villagers are children, 55 to 82% of a grown-up's height, a little slower,
+with the camera at their own eye height.
+
 Villagers mostly walk to a door, workplace or field, sometimes to a random spot.
 Off-road ground costs 2.2 times as much as a road, so they prefer roads.
 
