@@ -1,0 +1,4 @@
+.godot/
+results/*.png*
+*.uid
+results/villagers/
