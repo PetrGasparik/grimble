@@ -27,9 +27,13 @@ static func build(l: Layout) -> Node3D:
 			_flat(root, PackedVector2Array([f[0].lerp(f[1], a), f[0].lerp(f[1], b), f[3].lerp(f[2], b), f[3].lerp(f[2], a)]), 0.08, Color(0.62, 0.56, 0.24))
 	for b in l.buildings:
 		_building(root, b)
+	# Wooden sluice in the pond, with a plank to the dam.
+	var x := l.stream_x(l.dam_z)
+	_piece(root, _box(Vector3(1, 2.6, 1)), Vector3(x, -0.9, l.dam_z - l.flow * 2.0), Color(0.35, 0.24, 0.14))
+	_piece(root, _box(Vector3(0.6, 0.1, 5)), Vector3(x, 0.1, l.dam_z + l.flow * 0.8), Color(0.45, 0.33, 0.2))
 	# Invisible walls: villagers stay at the top of the bank and on the map.
 	var edge := PackedVector2Array()
-	for z in range(-75, 76, 3):
+	for z in range(-75, 76):
 		edge.append(Vector2(l.bank_top(z), z))
 	edge.append_array([Vector2(74.5, 75), Vector2(74.5, -75)])
 	for i in edge.size() - 1:
@@ -48,20 +52,26 @@ static func _mat(color: Color, roughness := 1.0) -> StandardMaterial3D:
 
 
 static func _ground(root: Node3D, l: Layout) -> void:
-	var n := 151
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var index := PackedInt32Array()
-	for iz in n:
+	var columns := PackedFloat32Array() # fine by the water, coarse where it is flat
+	for i in 121:
+		columns.append(-75.0 + i * 0.5)
+	for i in 9:
+		columns.append(-5.0 + i * 10.0)
+	var n := columns.size()
+	var rows := 301
+	for iz in rows:
+		var z := iz * 0.5 - 75.0
 		for ix in n:
-			var x := ix - 75.0
-			var z := iz - 75.0
-			var h := l.height(x, z)
+			var x := columns[ix]
+			var h := l.height(x, z) if x <= -15.0 else 0.0
 			verts.append(Vector3(x, h, z))
-			normals.append(Vector3(h - l.height(x + 1, z), 1, h - l.height(x, z + 1)).normalized())
+			normals.append(Vector3.UP if h == 0.0 else Vector3(h - l.height(x + 0.5, z), 0.5, h - l.height(x, z + 0.5)).normalized())
 			colors.append(Color(0.36, 0.53, 0.27).lerp(Color(0.3, 0.38, 0.2), clampf(-h / 1.6, 0, 1)))
-			if ix < n - 1 and iz < n - 1:
+			if ix < n - 1 and iz < rows - 1:
 				var i := iz * n + ix
 				index.append_array([i, i + 1, i + n, i + 1, i + n + 1, i + n])
 	var arrays := []

@@ -5,7 +5,10 @@ extends RefCounted
 const HALF := 75.0
 const CELL := 0.5
 const N := 300 # cells per side
-const BANK := 8.0
+const BANK := 8.0 # beside the pond; 5 m along the stream
+const DAM_FACE := 3.0 # slope from the water up to the top of the dam
+const DAM_BACK := 7.0 # where the dam top ends, measured from the water
+const DITCH := 1.2 # half width of the outflow
 const OPEN_COST := 2.2 # roads cost 1, so walking a road is worth a detour
 const MAX_ATTEMPTS := 300
 
@@ -15,12 +18,15 @@ var why := {} # reason -> how many attempts it rejected
 var error := ""
 var pockets := 0 # cells closed because nobody could reach them
 
-# Water: a stream along the west side, running north-south.
-var pond_z := 0.0
+# Water, shaped like Czech village ponds on the map: a stream comes in at the
+# narrow end, the pond widens down to a straight dam, and a narrower stream runs
+# on below it to the edge of the map.
+var pond_z := 0.0 # level with the middle of the square
+var flow := 1.0 # which way along z the water runs
+var dam_z := 0.0
 var pond_len := 0.0
 var pond_reach := 0.0
 var stream := [0.0, 0.0, 0.0, 0.0] # amplitude, frequency, two phases
-var mill_z := 0.0
 
 var square := PackedVector2Array()
 var square_rect := Rect2()
@@ -73,46 +79,71 @@ func _try() -> String:
 
 func _water() -> void:
 	pond_z = rng.randf_range(-10, 10)
-	pond_len = rng.randf_range(13, 18)
+	flow = 1.0 if rng.randf() < 0.5 else -1.0
+	dam_z = pond_z + flow * rng.randf_range(8, 15)
+	pond_len = rng.randf_range(36, 52)
 	pond_reach = rng.randf_range(18, 26)
+	if rng.randf() >= 0.5: # unused draws, kept so seeds still give the villages already looked at
+		rng.randf()
 	stream = [rng.randf_range(1, 3.5), rng.randf_range(0.05, 0.1), rng.randf_range(0, TAU), rng.randf_range(0, TAU)]
-	mill_z = pond_z + pond_len * 1.5 * (1.0 if rng.randf() < 0.5 else -1.0)
 
 
+# Metres below the waterline of the dam; negative is up the pond.
+func below_dam(z: float) -> float:
+	return (z - dam_z) * flow
+
+
+# 1 at the dam, easing to 0 where the stream comes in.
 func _pond(z: float) -> float:
-	return pond_reach * exp(-pow(absf(z - pond_z) / pond_len, 2.6)) * (1.0 + 0.05 * sin(z * 0.35 + stream[3]))
+	var t := clampf(-below_dam(z) / pond_len, 0.0, 1.0)
+	return (0.5 + 0.5 * cos(PI * t)) * (1.0 + 0.06 * sin(z * 0.3 + stream[3]) * smoothstep(0.0, 0.3, t))
 
 
-func _stream_x(z: float) -> float:
+func stream_x(z: float) -> float:
 	return -54.0 + stream[0] * sin(z * stream[1] + stream[2])
 
 
+# Rounded corner where the side of the pond meets the dam.
+func _corner(z: float) -> float:
+	var t := clampf(1.0 + below_dam(z) / 5.0, 0.0, 1.0)
+	return 5.0 * (1.0 - sqrt(1.0 - t * t))
+
+
 func shore_east(z: float) -> float:
-	return _stream_x(z) + 2.5 + _pond(z)
+	return stream_x(z) + 1.8 + pond_reach * _pond(z) - _corner(z)
 
 
 func shore_west(z: float) -> float:
-	return _stream_x(z) - 2.5 - 0.3 * _pond(z)
+	return stream_x(z) - 1.8 - 0.4 * pond_reach * _pond(z) + _corner(z)
 
 
-# The bank is steeper at the mill, so its wheel can reach the water.
-func bank_width(z: float) -> float:
-	return BANK - 5.0 * exp(-pow((z - mill_z) / 6.0, 2.0))
+func _bank(z: float) -> float:
+	return lerpf(5.0, BANK, clampf(_pond(z), 0.0, 1.0))
 
 
+# The western limit of where people can walk.
 func bank_top(z: float) -> float:
-	return shore_east(z) + bank_width(z)
+	var u := below_dam(z)
+	if u <= DAM_FACE:
+		return shore_east(z) + _bank(z)
+	if u < DAM_BACK: # along the top of the dam
+		return shore_west(dam_z)
+	return stream_x(z) + DITCH + DAM_FACE
 
 
 func height(x: float, z: float) -> float:
-	var d := x - shore_east(z)
-	var width := bank_width(z)
-	if x < _stream_x(z):
-		d = shore_west(z) - x
-		width = BANK
-	if d < 0.0:
-		return -1.5 - minf(-d * 0.35, 1.2)
-	return -1.5 * (1.0 - smoothstep(0.0, width, d))
+	var u := below_dam(z)
+	# Distances as shares of the bank: 0 at the waterline, 1 at the top.
+	var side := maxf(x - shore_east(z), shore_west(z) - x) / _bank(z)
+	var pond := maxf(side, u / DAM_FACE) if u < 0.0 else Vector2(maxf(side, 0.0), u / DAM_FACE).length()
+	var ditch := maxf(absf(x - stream_x(z)) - DITCH, DAM_BACK + DAM_FACE - u) / DAM_FACE
+	return minf(_slope(pond, 2.6), _slope(ditch, 1.2))
+
+
+func _slope(share: float, deep: float) -> float:
+	if share < 0.0:
+		return -1.5 - minf(-share * deep, 1.2)
+	return -1.5 * (1.0 - smoothstep(0.0, 1.0, share))
 
 
 # --- 3. Square --------------------------------------------------------------
@@ -175,8 +206,10 @@ func _building(kind: String, pos: Vector2, face: Vector2, size: Vector2) -> Dict
 	return {"kind": kind, "pos": pos, "face": face, "size": size, "parts": parts, "door": door, "plot": _rect(pos, face, size)}
 
 
+# Just below the dam, with its wheel in the outflow.
 func _mill() -> void:
-	buildings.append(_building("mill", Vector2(bank_top(mill_z) - 1.0, mill_z), Vector2.RIGHT, Vector2(8, 7)))
+	var z := dam_z + flow * 15.0
+	buildings.append(_building("mill", Vector2(stream_x(z) + 1.8 + 3.5, z), Vector2.RIGHT, Vector2(8, 7)))
 
 
 func _houses() -> String:
@@ -418,4 +451,4 @@ func gap(a: PackedVector2Array, b: PackedVector2Array) -> float:
 
 
 func fingerprint() -> String:
-	return var_to_str([pond_z, pond_len, pond_reach, stream, mill_z, square, roads, paths, fields, buildings]).md5_text().left(8)
+	return var_to_str([pond_z, flow, dam_z, pond_len, pond_reach, stream, square, roads, paths, fields, buildings]).md5_text().left(8)

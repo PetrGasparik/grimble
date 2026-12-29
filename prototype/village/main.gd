@@ -94,7 +94,7 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--seed="):
 			village_seed = int(a.get_slice("=", 1))
-	checking = "--shots" in args or "--sim" in args or "--ui" in args or "--thumbs" in args
+	checking = "--shots" in args or "--sim" in args or "--ui" in args or "--thumbs" in args or "--villages" in args
 	Engine.max_fps = 60
 	_build_sky()
 	camera = Camera3D.new()
@@ -123,6 +123,8 @@ func _ready() -> void:
 		_run_ui()
 	elif "--thumbs" in args:
 		_run_thumbs()
+	elif "--villages" in args:
+		_run_villages()
 
 
 func _load_village() -> void:
@@ -801,3 +803,50 @@ func _press(key: Key, down: bool) -> void:
 	e.keycode = key
 	e.pressed = down
 	Input.parse_input_event(e)
+
+
+# Seeds 1 to 20 from above, on one sheet and one file each.
+func _run_villages() -> void:
+	DirAccess.make_dir_recursive_absolute("res://results/villages")
+	labels = false
+	crosshair.visible = false
+	ring.visible = false
+	hud.add_theme_font_size_override("font_size", 44)
+	var side := 480
+	var sheet := Image.create(side * 5, side * 4, false, Image.FORMAT_RGB8)
+	for i in 20:
+		village_seed = i + 1
+		_load_village()
+		ready_to_run = false # hold the camera still
+		for v in villagers:
+			v.label.visible = false
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.size = 154.0
+		camera.look_at_from_position(Vector3(0, 150, 70), Vector3.ZERO)
+		var screen := Vector2i(get_viewport().get_visible_rect().size)
+		hud.text = "Seed %d" % village_seed
+		hud.position = Vector2((screen.x - screen.y) / 2.0 + 24, 12)
+		for f in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var image := get_viewport().get_texture().get_image()
+		image = image.get_region(Rect2i((screen.x - screen.y) / 2, 0, screen.y, screen.y))
+		image.convert(Image.FORMAT_RGB8)
+		image.save_png("res://results/villages/seed%02d.png" % village_seed)
+		image.resize(side, side, Image.INTERPOLATE_LANCZOS)
+		sheet.blit_rect(image, Rect2i(0, 0, side, side), Vector2i(i % 5, i / 5) * side)
+	sheet.save_png("res://results/villages.png")
+	# The dam and mill from close by.
+	hud.visible = false
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	for s in [1, 2]:
+		village_seed = s
+		_load_village()
+		ready_to_run = false
+		var x := layout.stream_x(layout.dam_z)
+		camera.look_at_from_position(Vector3(x + 38, 16, layout.dam_z + layout.flow * 32), Vector3(x + 6, 0, layout.dam_z - layout.flow * 2))
+		for f in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("res://results/dam%d.png" % s)
+	get_tree().quit()

@@ -29,7 +29,11 @@ prototype (#12); `Shift` runs while possessing. The keys are on screen.
 The rules from #15, in `layout.gd`. Differences from those rules:
 
 - Houses stand gable end to the square; side on, six did not fit around it.
-- The bank narrows to about 3 m at the mill, so its wheel reaches the water.
+- The pond follows real Czech village ponds (OpenStreetMap, Vysocina): a stream
+  comes in at the narrow end, the pond widens to a straight dam, and below it
+  a narrower stream runs on to the edge of the map.
+- The mill stands just below the dam, with its wheel in that stream. People can
+  walk along the top of the dam.
 - The water is always on the west side.
 
 Villagers mostly walk to a door, workplace or field, sometimes to a random spot.
@@ -42,3 +46,4 @@ Off-road ground costs 2.2 times as much as a road, so they prefer roads.
     godot --path prototype/village -- --shots                        # pictures in results/
     godot --path prototype/village -- --ui                           # wheel, clicking, view on possess
     godot --path prototype/village -- --thumbs                       # villager portraits in results/
+    godot --path prototype/village -- --villages                     # seeds 1 to 20 from above, in results/
